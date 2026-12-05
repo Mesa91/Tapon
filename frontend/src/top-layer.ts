@@ -9,12 +9,22 @@ import { ref } from "lit/directives/ref.js";
  * The top layer escapes both. Browsers without popovers keep the old
  * behaviour.
  */
-export const topLayer = ref((el?: Element) => {
-  const e = el as (HTMLElement & { showPopover?: () => void }) | undefined;
-  if (!e?.showPopover) return;
-  try {
-    if (!e.matches(":popover-open")) e.showPopover();
-  } catch {
-    /* not connected yet, or already open */
+type Pop = HTMLElement & { showPopover?: () => void };
+
+function show(e: Pop, tries = 0): void {
+  // Lit hands us the element before inserting it into the page: wait for it.
+  if (!e.isConnected) {
+    if (tries < 5) requestAnimationFrame(() => show(e, tries + 1));
+    return;
   }
+  try {
+    if (!e.matches(":popover-open")) e.showPopover!();
+  } catch {
+    /* already open, or popovers unsupported */
+  }
+}
+
+export const topLayer = ref((el?: Element) => {
+  const e = el as Pop | undefined;
+  if (e?.showPopover) queueMicrotask(() => show(e));
 });

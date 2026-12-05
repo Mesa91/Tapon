@@ -63,6 +63,7 @@
           db.bottles.push(b); added.push(b); } if (m.wish_id) db.wishlist = db.wishlist.filter((w) => w.id !== m.wish_id); changed(); return { bottles: added }; },
       "tapon/remove_bottle": (m) => { const i = db.bottles.findIndex((b) => b.id === m.bottle_id); const [b] = db.bottles.splice(i, 1);
         if (db.highlight) { db.highlight.groups = db.highlight.groups.filter((g) => !g.bottle_ids.includes(b.id)); if (!db.highlight.groups.length) db.highlight = null; }
+        if (m.reason === "deleted") { changed(); return { history_id: null }; }
         db.history.push({ ...b, history_id: id("h"), removed_at: new Date().toISOString(), reason: m.reason, rating: m.rating, tasting_notes: m.tasting_notes }); changed(); return {}; },
       "tapon/check_wine": (m) => { const w = m.wine || { name: "Barolo Cannubi", producer: "Brezza", vintage: 2016, type: "red", region: "Barolo DOCG" };
         const q = (w.name || "").toLowerCase(); const hit = (b) => (b.name || "").toLowerCase().includes(q) || q.includes((b.name || "").toLowerCase());
@@ -93,6 +94,7 @@
       "tapon/get_history": () => ({ history: [...db.history].reverse() }),
       "tapon/restore": (m) => { const i = db.history.findIndex((h) => h.history_id === m.history_id); const [h] = db.history.splice(i, 1);
         db.bottles.push(h); changed(); return { bottle: h }; },
+      "tapon/delete_history": (m) => { db.history = db.history.filter((h) => h.history_id !== m.history_id); changed(); return {}; },
       "tapon/save_rack": (m) => { let r = db.racks.find((x) => x.id === m.rack.id);
         if (!r) { r = { id: id("rack-"), order: db.racks.length }; db.racks.push(r); } const sh = m.rack.shelves || Array(m.rack.rows || 5).fill(m.rack.cols || 8);
         Object.assign(r, { name: m.rack.name, shelves: sh, rows: sh.length, cols: Math.max(...sh) }); changed(); return { rack: r, displaced: 0 }; },
