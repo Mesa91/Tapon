@@ -175,3 +175,16 @@ def test_first_start_imports_the_old_taponbon_data():
     # once Tapon has its own data, the old file is ignored
     st = load({"racks": [], "bottles": [], "history": [], "settings": {}}, old)
     assert not st.imported and st.bottles == []
+
+
+def test_delete_leaves_no_history():
+    st = load({"racks": [{"id": "rack-a", "rows": 1, "cols": 3, "order": 0}],
+               "bottles": [{"id": "b1", "code": "k7m2xq9p", "name": "Sbagliata", "rack_id": "rack-a", "row": 0, "col": 0},
+                           {"id": "b2", "code": "a2b3c4d5", "name": "Barolo", "rack_id": "rack-a", "row": 0, "col": 1}],
+               "history": [], "settings": {}})
+    entry = st.remove_bottle("b1", "deleted")
+    assert entry["history_id"] is None and st.history == [] and st.get_bottle("b1") is None
+    drunk = st.remove_bottle("b2", "drank")
+    assert [h["history_id"] for h in st.history] == [drunk["history_id"]]
+    assert st.delete_history(drunk["history_id"]) and st.history == []
+    assert not st.delete_history("nope")

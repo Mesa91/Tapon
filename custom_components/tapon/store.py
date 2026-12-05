@@ -228,16 +228,28 @@ class TaponStore:
 
     def remove_bottle(self, bottle_id: str, reason: str = "drank", rating: int | None = None,
                       tasting_notes: str | None = None) -> dict[str, Any] | None:
-        """Take a bottle out of the cellar; it goes to the history."""
+        """Take a bottle out of the cellar; it goes to the history.
+
+        ``deleted`` is the exception: a bottle entered by mistake simply goes
+        away, without a history entry (``history_id`` is then None).
+        """
         bottle = self.get_bottle(bottle_id)
         if bottle is None:
             return None
         self.bottles.remove(bottle)
         self._unlight(bottle_id)
+        if reason == "deleted":
+            return {**bottle, "history_id": None, "removed_at": _now(), "reason": reason}
         entry = {**bottle, "history_id": new_id("h"), "removed_at": _now(), "reason": reason}
         _apply_rating(entry, rating, tasting_notes)
         self.history.append(entry)
         return entry
+
+    def delete_history(self, history_id: str) -> bool:
+        """Drop a history entry for good (e.g. a bottle that never existed)."""
+        before = len(self.history)
+        self.data["history"] = [h for h in self.history if h.get("history_id") != history_id]
+        return len(self.history) != before
 
     def rate_history(self, history_id: str, rating: int | None, tasting_notes: str | None) -> dict[str, Any] | None:
         """Set (or clear) the vote and tasting notes of a bottle already drunk."""

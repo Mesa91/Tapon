@@ -1,3 +1,4 @@
+import { topLayer } from "./top-layer";
 import { LitElement, html, css, nothing } from "lit";
 import { customElement, property, state } from "lit/decorators.js";
 import { Rack, Snapshot, capacityOf, shelvesOf } from "./types";
@@ -158,7 +159,7 @@ export class RacksDialog extends LitElement {
     const s = this.data.settings;
     const total = this.data.racks.reduce((a, r) => a + capacityOf(r), 0);
     return html`
-      <div class="overlay" @click=${this._close}>
+      <div class="overlay" popover="manual" ${topLayer} @click=${this._close}>
         <div class="dialog" @click=${(e: Event) => e.stopPropagation()}>
           <div class="dialog-head">
             <div>

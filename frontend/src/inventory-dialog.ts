@@ -1,3 +1,4 @@
+import { topLayer } from "./top-layer";
 import { LitElement, html, css, nothing } from "lit";
 import { customElement, property, state } from "lit/decorators.js";
 import { Bottle, HistoryEntry, InventoryReport, Snapshot, locationText, wineTitle } from "./types";
@@ -59,7 +60,7 @@ export class InventoryDialog extends LitElement {
     const allGood = !missing.length && !misplaced.length && !r.found_taken.length && !r.unknown;
     return html`
       ${BOTTLE_DEFS}
-      <div class="overlay" @click=${this._close}>
+      <div class="overlay" popover="manual" ${topLayer} @click=${this._close}>
         <div class="dialog" @click=${(e: Event) => e.stopPropagation()}>
           <div class="dialog-head">
             <div><div class="eyebrow">Inventario${rack ? ` · ${rack.name}` : ""}</div>

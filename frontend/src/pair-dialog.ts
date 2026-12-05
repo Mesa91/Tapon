@@ -1,3 +1,4 @@
+import { topLayer } from "./top-layer";
 import { LitElement, html, css, nothing } from "lit";
 import { customElement, property, state } from "lit/decorators.js";
 import { COURSE_COLORS, SEARCH_COLOR, Snapshot, serviceText, wineTitle } from "./types";
@@ -106,7 +107,7 @@ export class PairDialog extends LitElement {
     const r = this._result;
     return html`
       ${BOTTLE_DEFS}
-      <div class="overlay" @click=${this._close}>
+      <div class="overlay" popover="manual" ${topLayer} @click=${this._close}>
         <div class="dialog" @click=${(e: Event) => e.stopPropagation()}>
           <div class="dialog-head">
             <div><div class="eyebrow">Dalla tua cantina</div><div class="dialog-title">Cosa si mangia?</div></div>

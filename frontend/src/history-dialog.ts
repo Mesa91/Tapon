@@ -1,3 +1,4 @@
+import { topLayer } from "./top-layer";
 import { LitElement, html, css, nothing } from "lit";
 import { customElement, property, state } from "lit/decorators.js";
 import { HistoryEntry, Snapshot, wineTitle } from "./types";
@@ -34,6 +35,13 @@ export class HistoryDialog extends LitElement {
     this._load();
   }
 
+  private async _delete(item: HistoryEntry) {
+    if (!confirm(`Eliminare "${wineTitle(item)}" dallo storico? Non si può annullare.`)) return;
+    await this.card.ws({ type: "tapon/delete_history", history_id: item.history_id });
+    this.card.toast("Eliminata dallo storico");
+    this._load();
+  }
+
   private _edit(h: HistoryEntry) {
     this._editing = this._editing === h.history_id ? null : h.history_id;
     this._stars = h.rating ?? null;
@@ -53,7 +61,7 @@ export class HistoryDialog extends LitElement {
   render() {
     return html`
       ${BOTTLE_DEFS}
-      <div class="overlay" @click=${this._close}>
+      <div class="overlay" popover="manual" ${topLayer} @click=${this._close}>
         <div class="dialog" @click=${(e: Event) => e.stopPropagation()}>
           <div class="dialog-head">
             <div><div class="eyebrow">Bottiglie stappate e non solo</div><div class="dialog-title">Storico</div></div>
@@ -89,7 +97,11 @@ export class HistoryDialog extends LitElement {
               </button>`
             : nothing}
         </div>
-        <button class="btn small" @click=${() => this._restore(h)}>Rimetti</button>
+        <div class="row-actions">
+          <button class="btn small" @click=${() => this._restore(h)}>Rimetti</button>
+          <button class="btn small danger" title="Elimina dallo storico" aria-label="Elimina dallo storico"
+            @click=${() => this._delete(h)}>🗑</button>
+        </div>
       </div>
       ${open
         ? html`<div class="editor">
@@ -142,6 +154,11 @@ export class HistoryDialog extends LitElement {
         overflow: hidden;
         text-overflow: ellipsis;
         white-space: nowrap;
+      }
+      .row-actions {
+        display: flex;
+        gap: 6px;
+        flex: none;
       }
       .editor {
         display: flex;

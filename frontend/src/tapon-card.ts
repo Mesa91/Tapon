@@ -1,3 +1,4 @@
+import { topLayer } from "./top-layer";
 import { LitElement, html, css, nothing, PropertyValues } from "lit";
 import { customElement, property, state } from "lit/decorators.js";
 import { Bottle, CardConfig, HistoryEntry, InventoryReport, Rack, SEARCH_COLOR, Snapshot, Wish, openedText, capacityOf, matches, shelvesOf, wineTitle } from "./types";
@@ -141,7 +142,7 @@ export class TaponCard extends LitElement {
       <ha-card>
         ${BOTTLE_DEFS}
         ${this._error ? html`<div class="empty">${this._error}</div>` : !d ? html`<div class="empty">Carico la cantina…</div>` : this._renderBody(d)}
-        ${this._toast ? html`<div class="toast">${this._toast}</div>` : nothing}
+        ${this._toast ? html`<div class="toast" popover="manual" ${topLayer}>${this._toast}</div>` : nothing}
       </ha-card>
       ${d ? this._renderDialog(d) : nothing}
     `;
@@ -826,6 +827,13 @@ export class TaponCard extends LitElement {
         z-index: 1001;
         font-size: 0.9em;
         z-index: 2;
+      }
+      .toast[popover] {
+        inset: auto auto 28px 50%;
+        margin: 0;
+        width: max-content;
+        height: auto;
+        overflow: visible;
       }
     `,
   ];

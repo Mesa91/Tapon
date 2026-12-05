@@ -114,6 +114,20 @@ export const sharedStyles = css`
     padding: 14px;
     animation: tb-fade 0.18s ease-out;
   }
+  /* shown in the top layer (see top-layer.ts): drop the popover defaults */
+  .overlay[popover] {
+    width: auto;
+    height: auto;
+    max-width: none;
+    max-height: none;
+    margin: 0;
+    border: 0;
+    color: inherit;
+    overflow: hidden;
+  }
+  .overlay[popover]::backdrop {
+    background: transparent;
+  }
   .dialog {
     background: var(--tb-panel);
     color: var(--tb-ink);

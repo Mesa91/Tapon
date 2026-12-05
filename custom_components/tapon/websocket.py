@@ -25,7 +25,7 @@ from .const import (
 def async_register(hass: HomeAssistant) -> None:
     for handler in (
         ws_subscribe, ws_get_data, ws_add_bottles, ws_update_bottle, ws_move_bottle,
-        ws_remove_bottle, ws_get_history, ws_restore, ws_save_rack, ws_delete_rack,
+        ws_remove_bottle, ws_get_history, ws_restore, ws_delete_history, ws_save_rack, ws_delete_rack,
         ws_get_label, ws_request_label, ws_take_code, ws_update_settings, ws_get_alerts,
         ws_ai_recognize, ws_ai_fill, ws_pair, ws_rate_history,
         ws_reserve_bottle, ws_remove_bottles, ws_wishlist_add, ws_wishlist_update, ws_wishlist_remove,
@@ -447,6 +447,22 @@ async def ws_rate_history(hass, connection, msg) -> None:
     wish = store.maybe_rebuy(entry)
     await core.async_changed(hass)
     connection.send_result(msg["id"], {"entry": entry, "wishlisted": bool(wish)})
+
+
+@websocket_api.websocket_command({
+    vol.Required("type"): "tapon/delete_history",
+    vol.Required("history_id"): str,
+})
+@websocket_api.async_response
+async def ws_delete_history(hass, connection, msg) -> None:
+    store = _store(hass, connection, msg)
+    if not store:
+        return
+    if not store.delete_history(msg["history_id"]):
+        connection.send_error(msg["id"], "not_found", "Voce non trovata nello storico")
+        return
+    await core.async_changed(hass)
+    connection.send_result(msg["id"], {})
 
 
 @websocket_api.websocket_command({

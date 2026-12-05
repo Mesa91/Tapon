@@ -1,3 +1,4 @@
+import { topLayer } from "./top-layer";
 import { LitElement, html, css, nothing } from "lit";
 import { customElement, property } from "lit/decorators.js";
 import { Snapshot, Wish, wineTitle } from "./types";
@@ -23,7 +24,7 @@ export class WishlistDialog extends LitElement {
     const items = this.data.wishlist || [];
     return html`
       ${BOTTLE_DEFS}
-      <div class="overlay" @click=${this._close}>
+      <div class="overlay" popover="manual" ${topLayer} @click=${this._close}>
         <div class="dialog" @click=${(e: Event) => e.stopPropagation()}>
           <div class="dialog-head">
             <div><div class="eyebrow">Da comprare</div><div class="dialog-title">Lista dei desideri</div></div>

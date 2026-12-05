@@ -1,3 +1,4 @@
+import { topLayer } from "./top-layer";
 import { LitElement, html, css, nothing, PropertyValues } from "lit";
 import { customElement, property, state } from "lit/decorators.js";
 import { Bottle, Snapshot, WINE_FIELDS, locationText, maturity, openedText, serviceText, windowText, wineTitle } from "./types";
@@ -82,6 +83,11 @@ export class BottleDialog extends LitElement {
         this._close();
         return;
       }
+      if (reason === "deleted") {
+        this.card.toast(`${wineTitle(this.bottle)}: eliminata.`);
+        this._close();
+        return;
+      }
       this.card.toast(rated && this._stars
         ? `${wineTitle(this.bottle)}: bevuta, voto ${this._stars}/5. Salute!`
         : `${wineTitle(this.bottle)}: ${this.data.reasons[reason]?.toLowerCase() || "tolta"}. La trovi nello storico.`);
@@ -150,7 +156,7 @@ export class BottleDialog extends LitElement {
     const t = this.data.types[b.type];
     return html`
       ${BOTTLE_DEFS}
-      <div class="overlay" @click=${this._close}>
+      <div class="overlay" popover="manual" ${topLayer} @click=${this._close}>
         <div class="dialog" @click=${(e: Event) => e.stopPropagation()}>
           <div class="hero">
             <div class="hero-bottle">${bottleSvg(b.type, b.alert)}</div>
@@ -238,10 +244,12 @@ export class BottleDialog extends LitElement {
       </div>
       ${this._otherReason
         ? html`<div class="reasons">
-            ${Object.entries(this.data.reasons).filter(([k]) => k !== "drank").map(
-              ([key, label]) => html`<button class="btn small ${key === "deleted" ? "danger" : ""}" ?disabled=${this._busy}
+            ${Object.entries(this.data.reasons).filter(([k]) => k !== "drank" && k !== "deleted").map(
+              ([key, label]) => html`<button class="btn small" ?disabled=${this._busy}
                 @click=${() => this._remove(key)}>${label}</button>`,
             )}
+            <button class="btn small danger" ?disabled=${this._busy} title="Toglie la bottiglia senza lasciarla nello storico"
+              @click=${() => confirm(`Eliminare "${wineTitle(this.bottle)}"? È come se non fosse mai stata inserita: non finisce nello storico.`) && this._remove("deleted")}>🗑 Elimina (inserita per errore)</button>
           </div>`
         : nothing}
     `;

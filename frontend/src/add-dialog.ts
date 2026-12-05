@@ -1,3 +1,4 @@
+import { topLayer } from "./top-layer";
 import { LitElement, html, css, nothing } from "lit";
 import { customElement, property, state } from "lit/decorators.js";
 import { Bottle, Snapshot, WINE_FIELDS } from "./types";
@@ -328,7 +329,7 @@ export class AddDialog extends LitElement {
         : "nel primo posto libero";
     return html`
       ${BOTTLE_DEFS}
-      <div class="overlay" @click=${this._close}>
+      <div class="overlay" popover="manual" ${topLayer} @click=${this._close}>
         <div class="dialog" @click=${(e: Event) => e.stopPropagation()}>
           <div class="dialog-head">
             <div style="display:flex;gap:16px;align-items:flex-end">
