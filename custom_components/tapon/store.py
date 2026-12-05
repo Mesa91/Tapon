@@ -215,11 +215,11 @@ class TaponStore:
             bottle.update(rack_id=None, row=None, col=None)
             return True
         rack = self.get_rack(rack_id)
+        if rack is None or not slot_exists(rack, row, col):
+            return False
         # Put back on a shelf: it is no longer an open bottle in the fridge.
         for key in ("opened_at", "opened_notified"):
             bottle.pop(key, None)
-        if rack is None or not slot_exists(rack, row, col):
-            return False
         other = self.bottle_at(rack_id, row, col)
         if other is not None and other is not bottle:
             other.update(rack_id=bottle.get("rack_id"), row=bottle.get("row"), col=bottle.get("col"))

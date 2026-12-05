@@ -9,6 +9,7 @@ import voluptuous as vol
 
 from homeassistant.components import websocket_api
 from homeassistant.core import HomeAssistant, callback
+from homeassistant.util import dt as dt_util
 
 from . import ai, core, labels
 from .const import (
@@ -137,7 +138,6 @@ async def ws_ai_fill(hass, connection, msg) -> None:
 @websocket_api.async_response
 async def ws_pair(hass, connection, msg) -> None:
     """Suggest which wines of the cellar go with a dish, or with a whole menu."""
-    from datetime import date
 
     from homeassistant.helpers.aiohttp_client import async_get_clientsession
 
@@ -155,7 +155,7 @@ async def ws_pair(hass, connection, msg) -> None:
         dish, courses = courses[0], []
     lead = int(store.settings.get(CONF_ALERT_DAYS, DEFAULT_ALERT_DAYS))
     available = [b for b in store.bottles if not b.get("reserved_for")]  # set aside for an occasion
-    wines = cellar_wines(available, store.racks, date.today(), lead, wine_ratings(store.history))
+    wines = cellar_wines(available, store.racks, dt_util.now().date(), lead, wine_ratings(store.history))
     if not wines:
         connection.send_error(msg["id"], "empty", "La cantina è vuota: non ho niente da consigliarti")
         return

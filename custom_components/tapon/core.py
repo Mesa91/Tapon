@@ -10,6 +10,7 @@ from typing import Any
 from homeassistant.components import persistent_notification
 from homeassistant.core import Event, HomeAssistant, callback
 from homeassistant.helpers.event import async_track_time_change
+from homeassistant.util import dt as dt_util
 
 from . import labels
 from .const import (
@@ -159,7 +160,7 @@ def _unmatched(hass: HomeAssistant, raw: str, reason: str, message: str) -> dict
 
 def _local_date(iso: str | None) -> str:
     try:
-        return datetime.fromisoformat(iso).astimezone().strftime("%d/%m/%Y") if iso else ""
+        return dt_util.as_local(datetime.fromisoformat(iso)).strftime("%d/%m/%Y") if iso else ""
     except ValueError:
         return ""
 
@@ -177,6 +178,8 @@ def async_setup_tag_listener(hass: HomeAssistant):
         if now - recent.get(tag_id, -1e9) < SCAN_DEBOUNCE_SECONDS:
             return  # the app sometimes delivers one scan twice
         recent[tag_id] = now
+        for old in [k for k, t in recent.items() if now - t > 60]:
+            del recent[old]
         await async_take_scanned(hass, tag_id, source="tag")
 
     return hass.bus.async_listen("tag_scanned", _on_tag)
@@ -267,7 +270,7 @@ def current_alerts(hass: HomeAssistant, today: date | None = None) -> dict[str, 
     if store is None:
         return {STATUS_CLOSING: [], STATUS_PAST: []}
     lead = int(store.settings.get(CONF_ALERT_DAYS, DEFAULT_ALERT_DAYS))
-    return drink_alerts(store.bottles, today or date.today(), lead)
+    return drink_alerts(store.bottles, today or dt_util.now().date(), lead)
 
 
 async def async_check_alerts(hass: HomeAssistant, force: bool = False) -> dict[str, list[dict[str, Any]]]:
@@ -310,7 +313,7 @@ async def async_check_reserved(hass: HomeAssistant, today: date | None = None) -
     store = get_store(hass)
     if store is None:
         return []
-    today_iso = (today or date.today()).isoformat()
+    today_iso = (today or dt_util.now().date()).isoformat()
     due = [b for b in store.bottles
            if b.get("reserved_until") and b["reserved_until"] <= today_iso and not b.get("reserved_notified")]
     if not due:

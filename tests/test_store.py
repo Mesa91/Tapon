@@ -188,3 +188,13 @@ def test_delete_leaves_no_history():
     assert [h["history_id"] for h in st.history] == [drunk["history_id"]]
     assert st.delete_history(drunk["history_id"]) and st.history == []
     assert not st.delete_history("nope")
+
+
+def test_failed_move_keeps_the_bottle_open():
+    st = load({"racks": [{"id": "rack-a", "rows": 1, "cols": 2, "order": 0}],
+               "bottles": [{"id": "b1", "code": "k7m2xq9p", "name": "Aperta", "rack_id": "rack-a", "row": 0, "col": 0}],
+               "history": [], "settings": {}})
+    st.open_bottle("b1")
+    assert not st.move_bottle("b1", "rack-a", 5, 5)  # no such slot
+    assert st.get_bottle("b1").get("opened_at")
+    assert st.move_bottle("b1", "rack-a", 0, 1) and not st.get_bottle("b1").get("opened_at")

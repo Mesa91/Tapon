@@ -1,6 +1,7 @@
 import { topLayer } from "./top-layer";
 import { LitElement, html, css, nothing, PropertyValues } from "lit";
 import { customElement, property, state } from "lit/decorators.js";
+import { keyed } from "lit/directives/keyed.js";
 import { Bottle, CardConfig, HistoryEntry, InventoryReport, Rack, SEARCH_COLOR, Snapshot, Wish, openedText, capacityOf, matches, shelvesOf, wineTitle } from "./types";
 import { sharedStyles } from "./styles";
 import { BOTTLE_DEFS, EMPTY_SVG, bottleSvg } from "./bottle";
@@ -39,6 +40,8 @@ export class TaponCard extends LitElement {
   private _unsub?: () => void;
   private _subscribing = false;
   private _toastTimer?: number;
+  private _retryTimer?: number;
+  @state() private _toastSeq = 0;
 
   setConfig(config: CardConfig) {
     this._config = { ...config };
@@ -63,6 +66,7 @@ export class TaponCard extends LitElement {
 
   disconnectedCallback() {
     super.disconnectedCallback();
+    clearTimeout(this._retryTimer);
     this._unsub?.();
     this._unsub = undefined;
   }
@@ -87,6 +91,11 @@ export class TaponCard extends LitElement {
         err?.code === "unknown_command"
           ? "L'integrazione Tapon non è installata: aggiungila da Impostazioni → Dispositivi e servizi."
           : `Impossibile caricare la cantina: ${err?.message || err}`;
+      // Often Home Assistant is still starting (Tapon not loaded yet): try again.
+      clearTimeout(this._retryTimer);
+      this._retryTimer = window.setTimeout(() => {
+        if (this.isConnected && !this._unsub) this._subscribe();
+      }, 15000);
     } finally {
       this._subscribing = false;
     }
@@ -103,6 +112,7 @@ export class TaponCard extends LitElement {
 
   toast(text: string) {
     this._toast = text;
+    this._toastSeq++; // a new element each time, so it opens above any open window
     clearTimeout(this._toastTimer);
     this._toastTimer = window.setTimeout(() => (this._toast = ""), 3500);
   }
@@ -142,7 +152,7 @@ export class TaponCard extends LitElement {
       <ha-card>
         ${BOTTLE_DEFS}
         ${this._error ? html`<div class="empty">${this._error}</div>` : !d ? html`<div class="empty">Carico la cantina…</div>` : this._renderBody(d)}
-        ${this._toast ? html`<div class="toast" popover="manual" ${topLayer}>${this._toast}</div>` : nothing}
+        ${this._toast ? keyed(this._toastSeq, html`<div class="toast" popover="manual" ${topLayer}>${this._toast}</div>`) : nothing}
       </ha-card>
       ${d ? this._renderDialog(d) : nothing}
     `;
