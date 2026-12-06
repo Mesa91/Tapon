@@ -91,6 +91,27 @@ export class AddDialog extends LitElement {
         display: flex;
         gap: 8px;
       }
+      .slot-wrap {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        gap: 6px;
+      }
+      .gallery {
+        font-size: 0.72em;
+        padding: 3px 8px;
+        border-radius: 999px;
+        border: 1px solid rgba(216, 180, 106, 0.35);
+        cursor: pointer;
+        white-space: nowrap;
+      }
+      .gallery:hover {
+        border-color: var(--tb-gold);
+      }
+      .gallery.off {
+        opacity: 0.4;
+        cursor: default;
+      }
       .slot {
         position: relative;
         width: 74px;
@@ -207,13 +228,19 @@ export class AddDialog extends LitElement {
     const image = side === "front" ? this._front : this._back;
     const label = side === "front" ? "Fronte" : "Retro";
     const disabled = !!this._reading || (side === "back" && !this._front);
-    return html`<label class="slot ${image ? "has" : ""} ${disabled ? "off" : ""}"
-        title=${side === "back" && !this._front ? "Prima fotografa il fronte" : `Foto ${label.toLowerCase()}`}>
-      ${image ? html`<img src=${image} alt=${label} />` : html`<span class="plus">📷</span>`}
-      <span class="slot-label">${label}${side === "back" && !image ? html`<small>facoltativo</small>` : nothing}</span>
-      <input type="file" accept="image/*" capture="environment" ?disabled=${disabled}
-        @change=${(e: Event) => this._photo(e, side)} />
-    </label>`;
+    const pick = (e: Event) => this._photo(e, side);
+    return html`<div class="slot-wrap">
+      <label class="slot ${image ? "has" : ""} ${disabled ? "off" : ""}"
+          title=${side === "back" && !this._front ? "Prima il fronte" : `Scatta la foto del ${label.toLowerCase()}`}>
+        ${image ? html`<img src=${image} alt=${label} />` : html`<span class="plus">📷</span>`}
+        <span class="slot-label">${label}${side === "back" && !image ? html`<small>facoltativo</small>` : nothing}</span>
+        <input type="file" accept="image/*" capture="environment" ?disabled=${disabled} @change=${pick} />
+      </label>
+      <label class="gallery ${disabled ? "off" : ""}" title="Scegli una foto già fatta">
+        🖼 Galleria
+        <input type="file" accept="image/*" ?disabled=${disabled} @change=${pick} />
+      </label>
+    </div>`;
   }
 
   private async _fill() {

@@ -90,13 +90,19 @@ export class CheckDialog extends LitElement {
           </div>
           <div class="dialog-body">
             <div class="ask">
-              <label class="shot ${this._photo ? "has" : ""} ${!this.data.ai ? "off" : ""}"
+<div class="shot-wrap">
+                            <label class="shot ${this._photo ? "has" : ""} ${!this.data.ai ? "off" : ""}"
                 title=${this.data.ai ? "Fotografa l'etichetta" : "Serve la chiave Gemini nelle opzioni"}>
                 ${this._photo ? html`<img src=${this._photo} alt="Etichetta" />` : html`<span>📷</span>`}
-                <span class="shot-label">${this._photo ? "Un'altra" : "Fotografa l'etichetta"}</span>
+                <span class="shot-label">${this._photo ? "Un'altra" : "Scatta una foto"}</span>
                 <input type="file" accept="image/*" capture="environment" ?disabled=${!this.data.ai || !!this._busy}
                   @change=${this._onPhoto} />
               </label>
+              <label class="gallery ${!this.data.ai || !!this._busy ? "off" : ""}" title="Scegli una foto già fatta">
+                🖼 Galleria
+                <input type="file" accept="image/*" ?disabled=${!this.data.ai || !!this._busy} @change=${this._onPhoto} />
+              </label>
+              </div>
               <form class="by-name" @submit=${this._onText}>
                 <span class="note">oppure scrivi nome e annata</span>
                 <div class="row">
@@ -212,8 +218,28 @@ export class CheckDialog extends LitElement {
         position: relative;
         padding: 0 6px;
       }
-      .shot input {
+      .shot input,
+      .gallery input {
         display: none;
+      }
+      .shot-wrap {
+        flex: none;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        gap: 6px;
+      }
+      .gallery {
+        font-size: 0.8em;
+        padding: 3px 10px;
+        border-radius: 999px;
+        border: 1px solid rgba(255, 255, 255, 0.25);
+        cursor: pointer;
+        white-space: nowrap;
+      }
+      .gallery.off {
+        opacity: 0.4;
+        cursor: not-allowed;
       }
       .by-name {
         flex: 1;
