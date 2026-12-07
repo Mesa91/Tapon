@@ -434,11 +434,11 @@ function t(t,e,i,s){var a,o=arguments.length,r=o<3?e:null===s?s=Object.getOwnPro
               />`}
         </label>`})}
     </div>
-  `}let Kt=class extends kt{constructor(){super(...arguments),this.rackId=null,this.row=null,this.col=null,this.mode="cellar",this.prefill=null,this.wishId=null,this._where="",this._wishNotes="",this._prefilled=!1,this._values={type:"red"},this._quantity=1,this._busy=!1,this._reading="",this._front="",this._back="",this._readPhotos=""}_merge(t,e){const i={...this._values};for(const[s,a]of Object.entries(t))null!=a&&""!==a&&(e||void 0===i[s]||null===i[s]||""===String(i[s]).trim())&&(i[s]=a);this._values=i}async _photo(t,e){const i=t.target,s=i.files?.[0];if(i.value="",!s)return;const a=await Xt(s);"front"===e?this._front=a:this._back=a}_photosKey(){return`${this._front.length}:${this._front.slice(-32)}|${this._back.length}:${this._back.slice(-32)}`}async _read(){this._reading=this._back?"Leggo fronte e retro…":"Leggo l'etichetta…";try{const t=await this.card.ws({type:"tapon/ai_recognize",image:this._front,...this._back?{back_image:this._back}:{}});this._merge(t.wine,!0),this._readPhotos=this._photosKey(),this.card.toast(this._back?"Fronte e retro letti: controlla i dati":"Etichetta letta: controlla i dati")}catch{}finally{this._reading=""}}_slot(t){const e="front"===t?this._front:this._back,i="front"===t?"Fronte":"Retro",s=!!this._reading||"back"===t&&!this._front,a=e=>this._photo(e,t);return x`<div class="slot-wrap">
+  `}let Kt=class extends kt{constructor(){super(...arguments),this.rackId=null,this.row=null,this.col=null,this.mode="cellar",this.prefill=null,this.wishId=null,this._where="",this._wishNotes="",this._prefilled=!1,this._values={type:"red"},this._quantity=1,this._busy=!1,this._reading="",this._front="",this._back="",this._readPhotos=""}_merge(t,e){const i={...this._values};for(const[s,a]of Object.entries(t))null!=a&&""!==a&&(e||void 0===i[s]||null===i[s]||""===String(i[s]).trim())&&(i[s]=a);this._values=i}async _photo(t,e){const i=t.target,s=i.files?.[0];if(i.value="",!s)return;const a=await Xt(s);"front"===e?this._front=a:this._back=a}_photosKey(){return`${this._front.length}:${this._front.slice(-32)}|${this._back.length}:${this._back.slice(-32)}`}async _read(){if(this._front||this._back){this._reading=this._front&&this._back?"Leggo fronte e retro…":this._front?"Leggo l'etichetta…":"Leggo il retro…";try{const t=await this.card.ws({type:"tapon/ai_recognize",image:this._front||this._back,...this._front&&this._back?{back_image:this._back}:{},...this._front?{}:{back_only:!0}});this._merge(t.wine,!0),this._readPhotos=this._photosKey(),this.card.toast(this._front&&this._back?"Fronte e retro letti: controlla i dati":"Etichetta letta: controlla i dati")}catch{}finally{this._reading=""}}}_slot(t){const e="front"===t?this._front:this._back,i="front"===t?"Fronte":"Retro",s=!!this._reading,a=e=>this._photo(e,t);return x`<div class="slot-wrap">
       <label class="slot ${e?"has":""} ${s?"off":""}"
-          title=${"back"!==t||this._front?`Scatta la foto del ${i.toLowerCase()}`:"Prima il fronte"}>
+          title=${`Scatta la foto del ${i.toLowerCase()}`}>
         ${e?x`<img src=${e} alt=${i} />`:x`<span class="plus">📷</span>`}
-        <span class="slot-label">${i}${"back"!==t||e?A:x`<small>facoltativo</small>`}</span>
+        <span class="slot-label">${i}</span>
         <input type="file" accept="image/*" capture="environment" ?disabled=${s} @change=${a} />
       </label>
       <label class="gallery ${s?"off":""}" title="Scegli una foto già fatta">
@@ -448,13 +448,13 @@ function t(t,e,i,s){var a,o=arguments.length,r=o<3?e:null===s?s=Object.getOwnPro
     </div>`}async _fill(){if(String(this._values.name||"").trim()){this._reading="Completo i dati…";try{const t=await this.card.ws({type:"tapon/ai_fill",wine:this._values});this._merge(t.wine,!1),this.card.toast("Dati completati")}catch{}finally{this._reading=""}}else this.card.toast("Scrivi almeno il nome del vino")}_renderAI(){if(!this.data.ai)return x`<div class="ai"><div>
         <div class="ai-title">✨ Compilazione automatica</div>
         <div class="note">Aggiungi una chiave Gemini (gratuita) in Impostazioni → Dispositivi e servizi → Tapon → Configura per leggere le etichette con una foto.</div>
-      </div></div>`;const t=!!this._front&&this._readPhotos===this._photosKey();return x`<div class="ai">
+      </div></div>`;const t=!(!this._front&&!this._back),e=t&&this._readPhotos===this._photosKey();return x`<div class="ai">
       <div class="slots">${this._slot("front")}${this._slot("back")}</div>
       <div class="ai-side">
-        <button class="btn primary small" ?disabled=${!this._front||!!this._reading||t} @click=${this._read}>
-          ✨ ${t?"Compilato":this._back?"Compila da fronte e retro":"Compila dalla foto"}
+        <button class="btn primary small" ?disabled=${!t||!!this._reading||e} @click=${this._read}>
+          ✨ Compilazione automatica
         </button>
-        <div class="note">${this._reading||(this._front?t?"Controlla i dati qui sotto.":"Una sola richiesta a Gemini, anche con fronte e retro.":"Fotografa il fronte dell'etichetta (il retro è facoltativo), poi premi Compila.")}</div>
+        <div class="note">${this._reading||(t?e?"Fatto: controlla i dati qui sotto.":"Una sola richiesta a Gemini, anche con fronte e retro.":"Aggiungi il fronte, il retro o entrambi, poi premi il pulsante.")}</div>
         <button class="btn small" style="margin-top:8px" ?disabled=${!!this._reading} @click=${this._fill}>Oppure completa dal nome</button>
       </div>
       ${this._reading?x`<div class="reading"></div>`:A}
