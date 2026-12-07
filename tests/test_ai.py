@@ -96,3 +96,14 @@ def test_thinking_config():
     assert ai.thinking_config("gemini-flash-lite-latest") is None
     assert ai.thinking_config("gemini-3.5-flash-lite") is None
     assert ai.thinking_config("gemini-2.5-flash") is None
+
+
+def test_quota_message_tells_minute_from_day():
+    day = {"error": {"details": [{"@type": "type.googleapis.com/google.rpc.QuotaFailure",
+                                  "violations": [{"quotaId": "GenerateRequestsPerDayPerProjectPerModel-FreeTier"}]},
+                                 {"@type": "type.googleapis.com/google.rpc.RetryInfo", "retryDelay": "40s"}]}}
+    minute = {"error": {"details": [{"violations": [{"quotaId": "GenerateRequestsPerMinutePerProjectPerModel-FreeTier"}]},
+                                    {"retryDelay": "33s"}]}}
+    assert "giornaliero" in ai.quota_message(day)
+    assert "33 secondi" in ai.quota_message(minute)
+    assert "un minuto" in ai.quota_message({})

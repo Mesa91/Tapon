@@ -64,6 +64,7 @@ export class AddDialog extends LitElement {
   @state() private _reading = "";
   @state() private _front = "";
   @state() private _back = "";
+  @state() private _readPhotos = "";
 
   static styles = [
     sharedStyles,
@@ -203,10 +204,16 @@ export class AddDialog extends LitElement {
     const image = await shrink(file);
     if (side === "front") this._front = image;
     else this._back = image;
-    if (this._front) await this._read();
+    // No automatic reading: every reading is a Gemini request, and the free
+    // tier is small. The user presses "Compila" once both photos are in.
   }
 
-  /** Read whatever photos are there (front, plus back if given). */
+  /** Which photos the last reading was done on, to tell whether it is still current. */
+  private _photosKey() {
+    return `${this._front.length}:${this._front.slice(-32)}|${this._back.length}:${this._back.slice(-32)}`;
+  }
+
+  /** Read whatever photos are there (front, plus back if given): one Gemini request. */
   private async _read() {
     this._reading = this._back ? "Leggo fronte e retro…" : "Leggo l'etichetta…";
     try {
@@ -216,6 +223,7 @@ export class AddDialog extends LitElement {
         ...(this._back ? { back_image: this._back } : {}),
       });
       this._merge(res.wine, true);
+      this._readPhotos = this._photosKey();
       this.card.toast(this._back ? "Fronte e retro letti: controlla i dati" : "Etichetta letta: controlla i dati");
     } catch {
       /* the card already showed the error */
@@ -267,14 +275,19 @@ export class AddDialog extends LitElement {
         <div class="note">Aggiungi una chiave Gemini (gratuita) in Impostazioni → Dispositivi e servizi → Tapon → Configura per leggere le etichette con una foto.</div>
       </div></div>`;
     }
+    const read = !!this._front && this._readPhotos === this._photosKey();
     return html`<div class="ai">
       <div class="slots">${this._slot("front")}${this._slot("back")}</div>
       <div class="ai-side">
-        <div class="ai-title">✨ Compilazione automatica</div>
+        <button class="btn primary small" ?disabled=${!this._front || !!this._reading || read} @click=${this._read}>
+          ✨ ${read ? "Compilato" : this._back ? "Compila da fronte e retro" : "Compila dalla foto"}
+        </button>
         <div class="note">${this._reading ||
-          (this._front
-            ? "Fatto. Se in etichetta mancava qualcosa, aggiungi il retro."
-            : "Fotografa il fronte dell'etichetta; il retro è facoltativo.")}</div>
+          (!this._front
+            ? "Fotografa il fronte dell'etichetta (il retro è facoltativo), poi premi Compila."
+            : read
+              ? "Controlla i dati qui sotto."
+              : "Una sola richiesta a Gemini, anche con fronte e retro.")}</div>
         <button class="btn small" style="margin-top:8px" ?disabled=${!!this._reading} @click=${this._fill}>Oppure completa dal nome</button>
       </div>
       ${this._reading ? html`<div class="reading"></div>` : nothing}

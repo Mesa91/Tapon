@@ -315,6 +315,25 @@ def _strip_data_url(image: str) -> tuple[str, str]:
     return "image/jpeg", image
 
 
+def quota_message(payload: Any) -> str:
+    """Say which free-tier limit was hit (per minute or per day) and how long to wait."""
+    details = (((payload or {}).get("error") or {}).get("details")) or []
+    wait, daily = None, False
+    for item in details if isinstance(details, list) else []:
+        if not isinstance(item, dict):
+            continue
+        if str(item.get("retryDelay") or "").rstrip("s").replace(".", "", 1).isdigit():
+            wait = round(float(str(item["retryDelay"]).rstrip("s")))
+        for violation in item.get("violations") or []:
+            if "PerDay" in str((violation or {}).get("quotaId", "")):
+                daily = True
+    if daily:
+        return "Limite giornaliero gratuito di Gemini raggiunto: si azzera domani mattina (alle 9 circa)."
+    if wait:
+        return f"Troppe richieste a Gemini in poco tempo: riprova tra {max(wait, 1)} secondi."
+    return "Limite gratuito di Gemini raggiunto per ora: riprova tra un minuto."
+
+
 _resolved: dict[str, str] = {}
 
 
@@ -372,7 +391,7 @@ async def _async_call(session, api_key: str, model: str, prompt: str, images: li
                 if resp.status in (500, 502, 503, 504):
                     raise ModelBusy("Gemini è sovraccarico in questo momento: riprova tra qualche minuto.")
                 if resp.status == 429:
-                    raise AIError("Limite gratuito di Gemini raggiunto per ora: riprova più tardi.")
+                    raise AIError(quota_message(payload))
                 raise AIError(f"Gemini ha risposto con un errore ({resp.status}): {message[:200]}")
     except TimeoutError as err:
         raise ModelBusy("Gemini non ha risposto in tempo: riprova tra qualche minuto.") from err
