@@ -50,10 +50,12 @@ FIELDS_DOC = """\
 """
 
 
-def label_prompt(today: date | None = None) -> str:
+def label_prompt(today: date | None = None, back_only: bool = False) -> str:
     year = (today or date.today()).year
-    return f"""Sei un sommelier esperto. Guarda la foto dell'etichetta di questo vino (se
-le foto sono due, la prima è il fronte e la seconda il retro: usale entrambe) e
+    what = ("Guarda la foto della controetichetta (il retro) di questo vino" if back_only else
+            "Guarda la foto dell'etichetta di questo vino (se le foto sono due, la prima è il "
+            "fronte e la seconda il retro: usale entrambe)")
+    return f"""Sei un sommelier esperto. {what} e
 restituisci SOLO un oggetto JSON con questi campi:
 {FIELDS_DOC}
 Regole: quello che leggi in etichetta ha la precedenza; quello che non si legge

@@ -109,12 +109,14 @@ async def _ai_call(hass, connection, msg, prompt: str, images: list[str]) -> Non
     vol.Required("type"): "tapon/ai_recognize",
     vol.Required("image"): str,
     vol.Optional("back_image"): str,
+    vol.Optional("back_only", default=False): bool,
 })
 @websocket_api.async_response
 async def ws_ai_recognize(hass, connection, msg) -> None:
-    """Read a label photo (and optionally the back label)."""
+    """Read a label photo: the front, the back, or both (one request either way)."""
     images = [msg["image"]] + ([msg["back_image"]] if msg.get("back_image") else [])
-    await _ai_call(hass, connection, msg, ai.label_prompt(), images)
+    back_only = msg["back_only"] and len(images) == 1
+    await _ai_call(hass, connection, msg, ai.label_prompt(back_only=back_only), images)
 
 
 @websocket_api.websocket_command({

@@ -205,7 +205,7 @@ export class AddDialog extends LitElement {
     if (side === "front") this._front = image;
     else this._back = image;
     // No automatic reading: every reading is a Gemini request, and the free
-    // tier is small. The user presses "Compila" once both photos are in.
+    // tier is small. The user presses "Compilazione automatica" when ready.
   }
 
   /** Which photos the last reading was done on, to tell whether it is still current. */
@@ -215,16 +215,18 @@ export class AddDialog extends LitElement {
 
   /** Read whatever photos are there (front, plus back if given): one Gemini request. */
   private async _read() {
-    this._reading = this._back ? "Leggo fronte e retro…" : "Leggo l'etichetta…";
+    if (!this._front && !this._back) return;
+    this._reading = this._front && this._back ? "Leggo fronte e retro…" : this._front ? "Leggo l'etichetta…" : "Leggo il retro…";
     try {
       const res = await this.card.ws({
         type: "tapon/ai_recognize",
-        image: this._front,
-        ...(this._back ? { back_image: this._back } : {}),
+        image: this._front || this._back,
+        ...(this._front && this._back ? { back_image: this._back } : {}),
+        ...(!this._front ? { back_only: true } : {}),
       });
       this._merge(res.wine, true);
       this._readPhotos = this._photosKey();
-      this.card.toast(this._back ? "Fronte e retro letti: controlla i dati" : "Etichetta letta: controlla i dati");
+      this.card.toast(this._front && this._back ? "Fronte e retro letti: controlla i dati" : "Etichetta letta: controlla i dati");
     } catch {
       /* the card already showed the error */
     } finally {
@@ -235,13 +237,13 @@ export class AddDialog extends LitElement {
   private _slot(side: "front" | "back") {
     const image = side === "front" ? this._front : this._back;
     const label = side === "front" ? "Fronte" : "Retro";
-    const disabled = !!this._reading || (side === "back" && !this._front);
+    const disabled = !!this._reading;
     const pick = (e: Event) => this._photo(e, side);
     return html`<div class="slot-wrap">
       <label class="slot ${image ? "has" : ""} ${disabled ? "off" : ""}"
-          title=${side === "back" && !this._front ? "Prima il fronte" : `Scatta la foto del ${label.toLowerCase()}`}>
+          title=${`Scatta la foto del ${label.toLowerCase()}`}>
         ${image ? html`<img src=${image} alt=${label} />` : html`<span class="plus">📷</span>`}
-        <span class="slot-label">${label}${side === "back" && !image ? html`<small>facoltativo</small>` : nothing}</span>
+        <span class="slot-label">${label}</span>
         <input type="file" accept="image/*" capture="environment" ?disabled=${disabled} @change=${pick} />
       </label>
       <label class="gallery ${disabled ? "off" : ""}" title="Scegli una foto già fatta">
@@ -275,18 +277,19 @@ export class AddDialog extends LitElement {
         <div class="note">Aggiungi una chiave Gemini (gratuita) in Impostazioni → Dispositivi e servizi → Tapon → Configura per leggere le etichette con una foto.</div>
       </div></div>`;
     }
-    const read = !!this._front && this._readPhotos === this._photosKey();
+    const any = !!(this._front || this._back);
+    const read = any && this._readPhotos === this._photosKey();
     return html`<div class="ai">
       <div class="slots">${this._slot("front")}${this._slot("back")}</div>
       <div class="ai-side">
-        <button class="btn primary small" ?disabled=${!this._front || !!this._reading || read} @click=${this._read}>
-          ✨ ${read ? "Compilato" : this._back ? "Compila da fronte e retro" : "Compila dalla foto"}
+        <button class="btn primary small" ?disabled=${!any || !!this._reading || read} @click=${this._read}>
+          ✨ Compilazione automatica
         </button>
         <div class="note">${this._reading ||
-          (!this._front
-            ? "Fotografa il fronte dell'etichetta (il retro è facoltativo), poi premi Compila."
+          (!any
+            ? "Aggiungi il fronte, il retro o entrambi, poi premi il pulsante."
             : read
-              ? "Controlla i dati qui sotto."
+              ? "Fatto: controlla i dati qui sotto."
               : "Una sola richiesta a Gemini, anche con fronte e retro.")}</div>
         <button class="btn small" style="margin-top:8px" ?disabled=${!!this._reading} @click=${this._fill}>Oppure completa dal nome</button>
       </div>

@@ -35,6 +35,7 @@ def test_empty_answer_is_a_readable_error():
 
 def test_prompts_mention_fields():
     assert '"drink_until"' in ai.label_prompt()
+    assert "controetichetta" in ai.label_prompt(back_only=True) and "controetichetta" not in ai.label_prompt()
     assert "Barolo" in ai.fill_prompt({"name": "Barolo", "notes": "x"})
 
 
