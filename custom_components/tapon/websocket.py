@@ -89,7 +89,7 @@ def _gemini(hass: HomeAssistant) -> tuple[str, str]:
     return (options.get(CONF_GEMINI_KEY) or "").strip(), (options.get(CONF_GEMINI_MODEL) or ai.DEFAULT_MODEL).strip()
 
 
-async def _ai_call(hass, connection, msg, prompt: str, images: list[str]) -> None:
+async def _ai_call(hass, connection, msg, prompt: str, images: list[str], search: bool = False) -> None:
     from homeassistant.helpers.aiohttp_client import async_get_clientsession
 
     key, model = _gemini(hass)
@@ -98,11 +98,12 @@ async def _ai_call(hass, connection, msg, prompt: str, images: list[str]) -> Non
                               "(Impostazioni → Dispositivi e servizi → Tapon → Configura).")
         return
     try:
-        wine = await ai.async_generate(async_get_clientsession(hass), key, model, prompt, images)
+        wine = await ai.async_generate(async_get_clientsession(hass), key, model, prompt, images, search=search)
     except ai.AIError as err:
         connection.send_error(msg["id"], "ai_error", str(err))
         return
-    connection.send_result(msg["id"], {"wine": wine})
+    sources = wine.pop("_sources", None)
+    connection.send_result(msg["id"], {"wine": wine, "searched": sources is not None, "sources": sources or []})
 
 
 @websocket_api.websocket_command({
@@ -116,7 +117,8 @@ async def ws_ai_recognize(hass, connection, msg) -> None:
     """Read a label photo: the front, the back, or both (one request either way)."""
     images = [msg["image"]] + ([msg["back_image"]] if msg.get("back_image") else [])
     back_only = msg["back_only"] and len(images) == 1
-    await _ai_call(hass, connection, msg, ai.label_prompt(back_only=back_only), images)
+    # Automatic filling also looks the wine up on the web, for a sharper drinking window.
+    await _ai_call(hass, connection, msg, ai.label_prompt(back_only=back_only, search=True), images, search=True)
 
 
 @websocket_api.websocket_command({
@@ -129,7 +131,7 @@ async def ws_ai_fill(hass, connection, msg) -> None:
     if not str(msg["wine"].get("name") or "").strip():
         connection.send_error(msg["id"], "no_name", "Scrivi almeno il nome del vino")
         return
-    await _ai_call(hass, connection, msg, ai.fill_prompt(msg["wine"]), [])
+    await _ai_call(hass, connection, msg, ai.fill_prompt(msg["wine"], search=True), [], search=True)
 
 
 @websocket_api.websocket_command({

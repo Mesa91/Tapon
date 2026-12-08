@@ -65,6 +65,8 @@ export class AddDialog extends LitElement {
   @state() private _front = "";
   @state() private _back = "";
   @state() private _readPhotos = "";
+  /** Where the last automatic filling took the drinking window from (null: no web search). */
+  @state() private _web: string[] | null | undefined = undefined;
 
   static styles = [
     sharedStyles,
@@ -87,6 +89,10 @@ export class AddDialog extends LitElement {
       }
       .ai .note {
         margin-top: 2px;
+      }
+      .ai .note.web {
+        margin-top: 6px;
+        color: var(--tb-gold);
       }
       .slots {
         display: flex;
@@ -216,7 +222,8 @@ export class AddDialog extends LitElement {
   /** Read whatever photos are there (front, plus back if given): one Gemini request. */
   private async _read() {
     if (!this._front && !this._back) return;
-    this._reading = this._front && this._back ? "Leggo fronte e retro…" : this._front ? "Leggo l'etichetta…" : "Leggo il retro…";
+    this._reading = (this._front && this._back ? "Leggo fronte e retro" : this._front ? "Leggo l'etichetta" : "Leggo il retro") +
+      " e cerco il vino sul web…";
     try {
       const res = await this.card.ws({
         type: "tapon/ai_recognize",
@@ -225,6 +232,7 @@ export class AddDialog extends LitElement {
         ...(!this._front ? { back_only: true } : {}),
       });
       this._merge(res.wine, true);
+      this._web = res.searched ? res.sources || [] : null;
       this._readPhotos = this._photosKey();
       this.card.toast(this._front && this._back ? "Fronte e retro letti: controlla i dati" : "Etichetta letta: controlla i dati");
     } catch {
@@ -258,10 +266,11 @@ export class AddDialog extends LitElement {
       this.card.toast("Scrivi almeno il nome del vino");
       return;
     }
-    this._reading = "Completo i dati…";
+    this._reading = "Cerco il vino sul web e completo i dati…";
     try {
       const res = await this.card.ws({ type: "tapon/ai_fill", wine: this._values });
       this._merge(res.wine, false);
+      this._web = res.searched ? res.sources || [] : null;
       this.card.toast("Dati completati");
     } catch {
       /* shown by the card */
@@ -291,6 +300,11 @@ export class AddDialog extends LitElement {
             : read
               ? "Fatto: controlla i dati qui sotto."
               : "Una sola richiesta a Gemini, anche con fronte e retro.")}</div>
+        ${this._web !== undefined && !this._reading ? html`<div class="note web">${this._web === null
+          ? "Ricerca web non disponibile ora: finestra di beva stimata da Gemini."
+          : this._web.length
+            ? `🔎 Finestra di beva verificata sul web: ${this._web.join(", ")}`
+            : "🔎 Cercato sul web: nessuna fonte specifica, finestra stimata da Gemini."}</div>` : nothing}
         <button class="btn small" style="margin-top:8px" ?disabled=${!!this._reading} @click=${this._fill}>Oppure completa dal nome</button>
       </div>
       ${this._reading ? html`<div class="reading"></div>` : nothing}

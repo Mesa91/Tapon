@@ -108,3 +108,70 @@ def test_quota_message_tells_minute_from_day():
     assert "giornaliero" in ai.quota_message(day)
     assert "33 secondi" in ai.quota_message(minute)
     assert "un minuto" in ai.quota_message({})
+
+
+class _Resp:
+    def __init__(self, status, payload):
+        self.status, self._payload = status, payload
+
+    async def json(self, content_type=None):
+        return self._payload
+
+    async def __aenter__(self):
+        return self
+
+    async def __aexit__(self, *exc):
+        return False
+
+
+class _Session:
+    """Answers each POST with the next canned (status, payload); records the bodies."""
+
+    def __init__(self, *answers):
+        self.answers, self.bodies = list(answers), []
+
+    def post(self, url, json=None, headers=None, timeout=None):
+        self.bodies.append(json)
+        return _Resp(*self.answers.pop(0))
+
+
+def _fake_aiohttp(monkeypatch):
+    import sys
+    import types
+
+    mod = types.SimpleNamespace(ClientTimeout=lambda total=None: None, ClientError=type("ClientError", (Exception,), {}))
+    monkeypatch.setitem(sys.modules, "aiohttp", mod)
+
+
+def _answer(text, chunks=None):
+    cand = {"content": {"parts": [{"text": text}]}}
+    if chunks:
+        cand["groundingMetadata"] = {"groundingChunks": [{"web": {"title": t, "uri": "https://x"}} for t in chunks]}
+    return {"candidates": [cand]}
+
+
+def test_search_fills_the_window_from_the_web(monkeypatch):
+    import asyncio
+
+    _fake_aiohttp(monkeypatch)
+    text = 'Ecco i dati:\n```json\n{"name": "Barolo", "vintage": 2016, "drink_from": 2024, "drink_until": 2040}\n```'
+    session = _Session((200, _answer(text, ["produttore.it", "gamberorosso.it", "produttore.it"])))
+    wine = asyncio.run(ai.async_generate(session, "k", "gemini-flash-lite-latest", ai.fill_prompt({"name": "Barolo"}, search=True),
+                                         search=True))
+    body = session.bodies[0]
+    assert body["tools"] == [{"google_search": {}}] and "responseMimeType" not in body["generationConfig"]
+    assert wine["drink_until"] == 2040 and wine["_sources"] == ["produttore.it", "gamberorosso.it"]
+
+
+def test_search_refused_falls_back_to_a_plain_request(monkeypatch):
+    import asyncio
+
+    _fake_aiohttp(monkeypatch)
+    refused = (429, {"error": {"message": "quota"}})
+    session = _Session(refused, (200, _answer('{"name": "Barolo", "drink_from": 2025, "drink_until": 2035}')))
+    wine = asyncio.run(ai.async_generate(session, "k", "gemini-flash-lite-latest", ai.label_prompt(search=True), ["x"],
+                                         search=True))
+    assert len(session.bodies) == 2 and "tools" not in session.bodies[1]
+    assert session.bodies[1]["generationConfig"]["responseMimeType"] == "application/json"
+    assert ai.SEARCH_HINT not in session.bodies[1]["contents"][0]["parts"][-1]["text"]
+    assert wine["name"] == "Barolo" and "_sources" not in wine

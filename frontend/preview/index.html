@@ -105,7 +105,7 @@
       "tapon/request_label": () => ({}),
       "tapon/ai_recognize": (m) => (window.AI_CALLS = (window.AI_CALLS || []).concat([{ back: !!m.back_image }]), { wine: { name: "Rosé di Morgante", producer: "Morgante", vintage: 2023, type: "rose",
         region: "Sicilia DOC", country: "Italia", grape: "Nero d'Avola", alcohol: "12,5%", drink_from: 2024, drink_until: 2026,
-        description: "Rosato tenue e floreale, con note di fragolina e agrumi. Fresco e sapido.", food_pairings: "crudi di pesce, couscous, pizza bianca" } }),
+        description: "Rosato tenue e floreale, con note di fragolina e agrumi. Fresco e sapido.", food_pairings: "crudi di pesce, couscous, pizza bianca" }, searched: true, sources: ["morgante-vini.it", "gamberorosso.it"] }),
       "tapon/pair": (m) => { const ws = []; const seen = {}; for (const b of db.bottles) { const k = b.name + "|" + b.vintage; if (!seen[k]) { seen[k] = { key: k, name: b.name, producer: b.producer || "", vintage: b.vintage, type: b.type, status: (alertOf(b) || "ready"), bottles: 0, bottle_ids: [], locations: ["Scaffale · mensola " + ((b.row ?? 0) + 1) + ", posto " + ((b.col ?? 0) + 1)] }; ws.push(seen[k]); } seen[k].bottles++; seen[k].bottle_ids.push(b.id); }
         ws.forEach((w) => { const p = past(db.bottles.find((b) => b.id === w.bottle_ids[0])); w.rating = p.past_rating || null; });
         const reds = ws.filter((w) => w.type === "red").slice(0, 2);
@@ -115,7 +115,7 @@
             courses: m.courses.map((c, i) => ({ course: c, wine: plan[i] ? { ...plan[i], reason: "" } : null, reason: plan[i] ? "Accompagna bene " + c.toLowerCase() + "." : "" })),
             one: { ...ws.find((w) => w.type === "sparkling"), reason: "Le bollicine reggono tutto il menu, dall'antipasto al dolce." } }), 600)); }
         return new Promise((ok) => setTimeout(() => ok({ source: "ai", advice: "Servilo a 18 °C dopo mezz'ora di decanter.", picks: reds.map((w, i) => ({ ...w, reason: i ? "Più leggero, regge comunque il sugo." : "Tannino e struttura reggono la lunga cottura del " + m.dish.toLowerCase() + "." })) }), 600)); },
-      "tapon/ai_fill": (m) => ({ wine: { producer: "Brezza", region: "Barolo DOCG", country: "Italia", grape: "Nebbiolo", drink_from: 2024, drink_until: 2036, drink_peak: 2030, serve_temp: "10–12 °C", decant: "no", glass: "tulipano" } }),
+      "tapon/ai_fill": (m) => ({ wine: { producer: "Brezza", region: "Barolo DOCG", country: "Italia", grape: "Nebbiolo", drink_from: 2024, drink_until: 2036, drink_peak: 2030, serve_temp: "10–12 °C", decant: "no", glass: "tulipano" }, searched: true, sources: ["brezza.it"] }),
     };
     customElements.whenDefined("tapon-card").then(() => {
     const card = document.querySelector("tapon-card");

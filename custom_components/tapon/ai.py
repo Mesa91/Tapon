@@ -7,9 +7,12 @@ prompt/parsing helpers are pure, so they are tested on their own.
 from __future__ import annotations
 
 import json
+import logging
 import re
 from datetime import date
 from typing import Any
+
+_LOGGER = logging.getLogger(__name__)
 
 API = "https://generativelanguage.googleapis.com/v1beta/models"
 # An alias Google keeps pointing at its newest Flash model, so a model being
@@ -50,7 +53,15 @@ FIELDS_DOC = """\
 """
 
 
-def label_prompt(today: date | None = None, back_only: bool = False) -> str:
+SEARCH_HINT = """
+Prima di rispondere cerca sul web questo vino e questa annata (scheda tecnica del
+produttore, guide, critici, recensioni) e usa quello che trovi per la finestra di beva
+(drink_from, drink_until) e l'anno di picco (drink_peak): le fonti hanno la precedenza sulla
+tua stima. Tieni conto anche di come è andata l'annata in quella zona.
+Rispondi comunque SOLO con l'oggetto JSON, senza altro testo."""
+
+
+def label_prompt(today: date | None = None, back_only: bool = False, search: bool = False) -> str:
     year = (today or date.today()).year
     what = ("Guarda la foto della controetichetta (il retro) di questo vino" if back_only else
             "Guarda la foto dell'etichetta di questo vino (se le foto sono due, la prima è il "
@@ -61,10 +72,10 @@ restituisci SOLO un oggetto JSON con questi campi:
 Regole: quello che leggi in etichetta ha la precedenza; quello che non si legge
 (finestra di beva e anno di picco, descrizione, abbinamenti, vitigno se assente) stimalo dalle
 tue conoscenze sul vino e sull'annata. L'anno corrente è {year}. Se un campo è
-davvero impossibile da stabilire usa null. Niente testo fuori dal JSON."""
+davvero impossibile da stabilire usa null. Niente testo fuori dal JSON.""" + (SEARCH_HINT if search else "")
 
 
-def fill_prompt(wine: dict[str, Any], today: date | None = None) -> str:
+def fill_prompt(wine: dict[str, Any], today: date | None = None, search: bool = False) -> str:
     year = (today or date.today()).year
     known = {k: v for k, v in wine.items() if v not in (None, "") and k in (
         "name", "producer", "vintage", "type", "region", "country", "grape")}
@@ -73,7 +84,7 @@ def fill_prompt(wine: dict[str, Any], today: date | None = None) -> str:
 Restituisci SOLO un oggetto JSON con questi campi, completando quelli mancanti
 con le tue conoscenze (non cambiare quelli noti se non sono chiaramente errati):
 {FIELDS_DOC}
-L'anno corrente è {year}. Se un campo è impossibile da stabilire usa null."""
+L'anno corrente è {year}. Se un campo è impossibile da stabilire usa null.""" + (SEARCH_HINT if search else "")
 
 
 def _int_year(value: Any) -> int | None:
@@ -136,6 +147,21 @@ def _json_from(payload: dict[str, Any]) -> Any:
             raise AIError("Gemini non ha risposto con dei dati leggibili") from None
         data = json.loads(match.group(0))
     return data
+
+
+def search_sources(payload: Any, limit: int = 4) -> list[str]:
+    """Names of the web sources Gemini used (from the grounding metadata), without repeats."""
+    try:
+        chunks = payload["candidates"][0].get("groundingMetadata", {}).get("groundingChunks") or []
+    except (KeyError, IndexError, TypeError, AttributeError):
+        return []
+    names: list[str] = []
+    for chunk in chunks:
+        web = (chunk or {}).get("web") or {}
+        name = str(web.get("title") or web.get("domain") or "").strip()
+        if name and name not in names:
+            names.append(name)
+    return names[:limit]
 
 
 def _wine_listing(wines: list[dict[str, Any]]) -> list[dict[str, Any]]:
@@ -339,29 +365,51 @@ def quota_message(payload: Any) -> str:
 _resolved: dict[str, str] = {}
 
 
+class SearchUnavailable(AIError):
+    """The request with Google Search was refused (quota, or not allowed with this model)."""
+
+
 async def async_generate(session, api_key: str, model: str, prompt: str, images: list[str] | None = None,
-                         parse=None) -> dict[str, Any]:
-    """Call Gemini; if the model is gone, switch to the best available Flash."""
+                         parse=None, search: bool = False) -> dict[str, Any]:
+    """Call Gemini; if the model is gone, switch to the best available Flash.
+
+    With ``search`` Gemini may look things up on Google first; the answer then
+    carries ``_sources``. If that is refused (the free search quota is separate
+    and small), the same request is made once without search: refused requests
+    do not count against the quota.
+    """
+    if search:
+        try:
+            return await _async_generate(session, api_key, model, prompt, images, parse, True)
+        except SearchUnavailable as err:
+            _LOGGER.info("Ricerca web non disponibile (%s): compilo senza", err)
+            plain = prompt.replace(SEARCH_HINT, "")
+            return await _async_generate(session, api_key, model, plain, images, parse, False)
+    return await _async_generate(session, api_key, model, prompt, images, parse, False)
+
+
+async def _async_generate(session, api_key: str, model: str, prompt: str, images: list[str] | None,
+                          parse, search: bool) -> dict[str, Any]:
     model = _resolved.get(model or DEFAULT_MODEL, model or DEFAULT_MODEL)
     try:
-        return await _async_call(session, api_key, model, prompt, images, parse)
+        return await _async_call(session, api_key, model, prompt, images, parse, search=search)
     except ModelNotFound:
         replacement = await async_pick_model(session, api_key)
         if not replacement or replacement == model:
             raise
         _resolved[model] = replacement
-        return await _async_call(session, api_key, replacement, prompt, images, parse)
+        return await _async_call(session, api_key, replacement, prompt, images, parse, search=search)
     except ModelBusy:
         # The free tier is often the first to be throttled on the big model;
         # Flash-Lite is lighter, quicker and reads labels just as well.
         lite = await async_pick_model(session, api_key, lite=True) or "gemini-flash-lite-latest"
         if lite == model:
             raise
-        return await _async_call(session, api_key, lite, prompt, images, parse)
+        return await _async_call(session, api_key, lite, prompt, images, parse, search=search)
 
 
 async def _async_call(session, api_key: str, model: str, prompt: str, images: list[str] | None,
-                      parse=None, thinking: bool = True) -> dict[str, Any]:
+                      parse=None, thinking: bool = True, search: bool = False) -> dict[str, Any]:
     import aiohttp
 
     parts: list[dict[str, Any]] = []
@@ -369,10 +417,15 @@ async def _async_call(session, api_key: str, model: str, prompt: str, images: li
         mime, data = _strip_data_url(image)
         parts.append({"inline_data": {"mime_type": mime, "data": data}})
     parts.append({"text": prompt})
-    config: dict[str, Any] = {"temperature": 0.2, "responseMimeType": "application/json"}
+    config: dict[str, Any] = {"temperature": 0.2}
+    if not search:
+        # JSON mode cannot be combined with the search tool: then the prompt asks for JSON.
+        config["responseMimeType"] = "application/json"
     if thinking and (tc := thinking_config(model)):
         config["thinkingConfig"] = tc
-    body = {"contents": [{"role": "user", "parts": parts}], "generationConfig": config}
+    body: dict[str, Any] = {"contents": [{"role": "user", "parts": parts}], "generationConfig": config}
+    if search:
+        body["tools"] = [{"google_search": {}}]
     url = f"{API}/{model}:generateContent"
     try:
         async with session.post(
@@ -384,7 +437,10 @@ async def _async_call(session, api_key: str, model: str, prompt: str, images: li
                 message = ((payload or {}).get("error") or {}).get("message", "")
                 if resp.status == 400 and "thinking" in message.lower() and "thinkingConfig" in config:
                     # questo modello non accetta il livello di ragionamento: si riprova senza
-                    return await _async_call(session, api_key, model, prompt, images, parse, thinking=False)
+                    return await _async_call(session, api_key, model, prompt, images, parse, thinking=False,
+                                             search=search)
+                if search and resp.status in (400, 403, 429):
+                    raise SearchUnavailable(f"{resp.status}: {message[:120]}")
                 if resp.status == 404 or model_retired(message):
                     raise ModelNotFound(f"Il modello \"{model}\" non è più disponibile e non ne ho trovato un altro: "
                                         "controlla il modello nelle opzioni di Tapon.")
@@ -399,7 +455,10 @@ async def _async_call(session, api_key: str, model: str, prompt: str, images: li
         raise ModelBusy("Gemini non ha risposto in tempo: riprova tra qualche minuto.") from err
     except aiohttp.ClientError as err:
         raise AIError(f"Impossibile contattare Gemini: {err}") from err
-    return (parse or parse_response)(payload)
+    result = (parse or parse_response)(payload)
+    if search and isinstance(result, dict):
+        result["_sources"] = search_sources(payload)
+    return result
 
 
 async def async_check_key(session, api_key: str, model: str) -> str | None:

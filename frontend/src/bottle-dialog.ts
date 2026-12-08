@@ -322,7 +322,8 @@ export class BottleDialog extends LitElement {
         return;
       }
       await this.card.ws({ type: "tapon/update_bottle", bottle_id: b.id, changes, same_wine: true });
-      this.card.toast(ok(changes));
+      const web = res.searched && res.sources?.length ? ` (dal web: ${res.sources.slice(0, 2).join(", ")})` : "";
+      this.card.toast(ok(changes) + web);
     } catch {
       /* shown by the card */
     } finally {
