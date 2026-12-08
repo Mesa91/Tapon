@@ -430,7 +430,7 @@ async def _async_call(session, api_key: str, model: str, prompt: str, images: li
     try:
         async with session.post(
             url, json=body, headers={"x-goog-api-key": api_key},
-            timeout=aiohttp.ClientTimeout(total=TIMEOUT),
+            timeout=aiohttp.ClientTimeout(total=TIMEOUT + (25 if search else 0)),
         ) as resp:
             payload = await resp.json(content_type=None)
             if resp.status != 200:
