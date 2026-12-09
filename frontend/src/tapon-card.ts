@@ -42,6 +42,12 @@ export class TaponCard extends LitElement {
   private _toastTimer?: number;
   private _retryTimer?: number;
   @state() private _toastSeq = 0;
+  /** Drag and drop on the rack: the bottle held, where the finger is, the slot under it. */
+  @state() private _drag: { bottle: Bottle; x: number; y: number; target: string | null } | null = null;
+  private _press?: { bottle: Bottle; id: number; x: number; y: number; timer: number; mouse: boolean };
+  private _justDropped = false;
+  private _scrollBox: HTMLElement | null = null;
+  private _scrollRaf = 0;
 
   setConfig(config: CardConfig) {
     this._config = { ...config };
@@ -61,11 +67,14 @@ export class TaponCard extends LitElement {
 
   connectedCallback() {
     super.connectedCallback();
+    this.addEventListener("touchmove", this._blockScroll, { passive: false });
     if (this.hass) this._subscribe();
   }
 
   disconnectedCallback() {
     super.disconnectedCallback();
+    this.removeEventListener("touchmove", this._blockScroll);
+    this._endDrag();
     clearTimeout(this._retryTimer);
     this._unsub?.();
     this._unsub = undefined;
@@ -120,6 +129,7 @@ export class TaponCard extends LitElement {
   // ── interactions ─────────────────────────────────────────────────────────
 
   private _onCell(rack: Rack, row: number, col: number, bottle?: Bottle) {
+    if (this._justDropped) return; // the click that follows a drop
     if (this._data?.inventory) {
       // During an inventory check a tap means "this one is here", like a scan.
       if (bottle) this.ws({ type: "tapon/take_code", code: `tapon-${bottle.code}` });
@@ -144,6 +154,139 @@ export class TaponCard extends LitElement {
     this._dialog = null;
   };
 
+  // ── drag and drop ────────────────────────────────────────────────────────
+  // Touch: hold a bottle ~0.35 s, then drag it. Mouse: press and move.
+  // Dropping on a free slot moves it; on another bottle swaps the two.
+
+  private _blockScroll = (e: TouchEvent) => {
+    if (this._drag) e.preventDefault();
+  };
+
+  private _pressStart(e: PointerEvent, bottle: Bottle) {
+    if (this._data?.inventory || this._moving || (e.pointerType === "mouse" && e.button !== 0)) return;
+    this._cancelPress();
+    const mouse = e.pointerType === "mouse";
+    const id = e.pointerId;
+    const timer = mouse ? 0 : window.setTimeout(() => this._beginDrag(), 350);
+    this._press = { bottle, id, x: e.clientX, y: e.clientY, timer, mouse };
+    window.addEventListener("pointermove", this._pointerMove, { passive: false });
+    window.addEventListener("pointerup", this._pointerUp);
+    window.addEventListener("pointercancel", this._pointerCancel);
+  }
+
+  private _cancelPress() {
+    if (this._press) clearTimeout(this._press.timer);
+    this._press = undefined;
+    if (!this._drag) this._unlisten();
+  }
+
+  private _unlisten() {
+    window.removeEventListener("pointermove", this._pointerMove);
+    window.removeEventListener("pointerup", this._pointerUp);
+    window.removeEventListener("pointercancel", this._pointerCancel);
+  }
+
+  private _beginDrag() {
+    const p = this._press;
+    if (!p) return;
+    clearTimeout(p.timer);
+    this._drag = { bottle: p.bottle, x: p.x, y: p.y, target: null };
+    this._scrollBox = this._findScrollBox();
+    navigator.vibrate?.(15);
+    this._autoScroll();
+  }
+
+  private _pointerMove = (e: PointerEvent) => {
+    const p = this._press;
+    if (!p || e.pointerId !== p.id) return;
+    if (!this._drag) {
+      const moved = Math.hypot(e.clientX - p.x, e.clientY - p.y);
+      if (p.mouse && moved > 6) this._beginDrag();
+      else if (moved > 10) this._cancelPress(); // the finger is scrolling the page
+      if (!this._drag) return;
+    }
+    e.preventDefault();
+    this._drag = { ...this._drag, x: e.clientX, y: e.clientY, target: this._slotAt(e.clientX, e.clientY) };
+  };
+
+  private _pointerUp = (e: PointerEvent) => {
+    if (!this._press || e.pointerId !== this._press.id) return;
+    const drag = this._drag;
+    this._cancelPress();
+    this._endDrag();
+    if (!drag) return;
+    this._justDropped = true;
+    setTimeout(() => (this._justDropped = false), 50);
+    const target = this._slotAt(e.clientX, e.clientY);
+    const b = drag.bottle;
+    if (!target) return;
+    const [rackId, row, col] = target.split("|");
+    if (rackId === b.rack_id && Number(row) === b.row && Number(col) === b.col) return;
+    const other = this._data?.bottles.find((o) => o.rack_id === rackId && o.row === Number(row) && o.col === Number(col));
+    this.ws({ type: "tapon/move_bottle", bottle_id: b.id, rack_id: rackId, row: Number(row), col: Number(col) }).then(() =>
+      this.toast(other ? `Scambiate: ${wineTitle(b)} ↔ ${wineTitle(other)}` : `${wineTitle(b)} spostata`),
+    );
+  };
+
+  private _pointerCancel = () => {
+    this._cancelPress();
+    this._endDrag();
+  };
+
+  private _endDrag() {
+    cancelAnimationFrame(this._scrollRaf);
+    this._scrollBox = null;
+    if (this._drag) this._drag = null;
+    this._unlisten();
+  }
+
+  /** "rackId|row|col" of the slot under the point, if any. */
+  private _slotAt(x: number, y: number): string | null {
+    const root = this.renderRoot as ShadowRoot;
+    const el = (root.elementFromPoint?.(x, y) || null) as HTMLElement | null;
+    const cell = el?.closest?.(".cell") as HTMLElement | null;
+    return cell?.dataset.slot || null;
+  }
+
+  /** The element that scrolls the card (the Bubble pop-up, or the page). */
+  private _findScrollBox(): HTMLElement | null {
+    let node: Node | null = this;
+    while (node) {
+      node = (node as HTMLElement).assignedSlot || node.parentNode || (node as ShadowRoot).host || null;
+      if (node instanceof HTMLElement) {
+        const oy = getComputedStyle(node).overflowY;
+        if ((oy === "auto" || oy === "scroll") && node.scrollHeight > node.clientHeight + 4) return node;
+      }
+    }
+    return (document.scrollingElement as HTMLElement) || null;
+  }
+
+  /** Near the top or bottom edge, keep scrolling so far slots can be reached. */
+  private _autoScroll = () => {
+    if (!this._drag) return;
+    const box = this._scrollBox;
+    if (box) {
+      const r = box === document.scrollingElement ? { top: 0, bottom: window.innerHeight } : box.getBoundingClientRect();
+      const y = this._drag.y;
+      const edge = 70;
+      const step = y < r.top + edge ? -Math.ceil((r.top + edge - y) / 6) : y > r.bottom - edge ? Math.ceil((y - (r.bottom - edge)) / 6) : 0;
+      if (step) {
+        box.scrollTop += step;
+        this._drag = { ...this._drag, target: this._slotAt(this._drag.x, this._drag.y) };
+      }
+    }
+    this._scrollRaf = requestAnimationFrame(this._autoScroll);
+  };
+
+  private _renderGhost() {
+    const d = this._drag;
+    if (!d) return nothing;
+    return html`<div class="ghost" popover="manual" ${topLayer} style="left:${d.x}px;top:${d.y}px">
+      ${bottleSvg(d.bottle.type, d.bottle.alert)}
+      <span>${wineTitle(d.bottle)}</span>
+    </div>`;
+  }
+
   // ── render ───────────────────────────────────────────────────────────────
 
   render() {
@@ -152,6 +295,7 @@ export class TaponCard extends LitElement {
       <ha-card>
         ${BOTTLE_DEFS}
         ${this._error ? html`<div class="empty">${this._error}</div>` : !d ? html`<div class="empty">Carico la cantina…</div>` : this._renderBody(d)}
+        ${this._renderGhost()}
         ${this._toast ? keyed(this._toastSeq, html`<div class="toast" popover="manual" ${topLayer}>${this._toast}</div>`) : nothing}
       </ha-card>
       ${d ? this._renderDialog(d) : nothing}
@@ -246,8 +390,10 @@ export class TaponCard extends LitElement {
         ? html`<div class="unplaced">
             <div class="section-title">Da sistemare (${unplaced.length})</div>
             <div class="list">
-              ${unplaced.map((b) => html`<button class="list-item ${this._dims(b) ? "dim" : ""}"
-                  @click=${() => (this._dialog = { kind: "bottle", bottleId: b.id })}>
+              ${unplaced.map((b) => html`<button class="list-item ${this._dims(b) ? "dim" : ""} ${this._drag?.bottle.id === b.id ? "dragging" : ""}"
+                  @pointerdown=${(e: PointerEvent) => this._pressStart(e, b)}
+                  @contextmenu=${(e: Event) => e.preventDefault()}
+                  @click=${() => !this._justDropped && (this._dialog = { kind: "bottle", bottleId: b.id })}>
                   <span class="dot" style="background:${d.types[b.type]?.color}"></span>${wineTitle(b)}
                 </button>`)}
             </div>
@@ -369,11 +515,16 @@ export class TaponCard extends LitElement {
             <div class="grid" style="grid-template-columns: repeat(${n}, minmax(0, 34px))">
               ${Array.from({ length: n }, (_, c) => {
                 const b = at.get(`${r}:${c}`);
+                const slot = `${rack.id}|${r}|${c}`;
+                const dragging = this._drag?.bottle.id;
                 return html`<button
-                  class="cell ${b ? "full" : "free"} ${b && this._dims(b) ? "dim" : ""} ${b && this._moving?.id === b.id ? "moving" : ""} ${b?.reserved_for ? "reserved" : ""} ${b ? this._invClass(d, b) : ""} ${b && lit.has(b.id) ? "lit" : ""}"
+                  data-slot=${slot}
+                  class="cell ${b ? "full" : "free"} ${dragging && dragging === b?.id ? "dragging" : ""} ${dragging && this._drag?.target === slot && dragging !== b?.id ? (b ? "drop swap" : "drop") : ""} ${b && this._dims(b) ? "dim" : ""} ${b && this._moving?.id === b.id ? "moving" : ""} ${b?.reserved_for ? "reserved" : ""} ${b ? this._invClass(d, b) : ""} ${b && lit.has(b.id) ? "lit" : ""}"
                   style=${b && lit.has(b.id) ? `--hl:${lit.get(b.id)}` : ""}
                   title=${b ? `${wineTitle(b)}${b.producer ? ` · ${b.producer}` : ""}${b.reserved_for ? ` · 🔒 ${b.reserved_for}` : ""}` : `Mensola ${r + 1}, posto ${c + 1}: libero`}
                   @click=${() => this._onCell(rack, r, c, b)}
+                  @pointerdown=${b ? (e: PointerEvent) => this._pressStart(e, b) : null}
+                  @contextmenu=${(e: Event) => b && e.preventDefault()}
                 >${b ? bottleSvg(b.type, b.alert) : EMPTY_SVG}</button>`;
               })}
             </div>
@@ -766,6 +917,57 @@ export class TaponCard extends LitElement {
       .cell.dim {
         opacity: 0.15;
         filter: grayscale(0.7);
+      }
+      .cell,
+      .list-item {
+        -webkit-touch-callout: none;
+        -webkit-user-select: none;
+        user-select: none;
+      }
+      .cell.dragging,
+      .list-item.dragging {
+        opacity: 0.25;
+      }
+      .cell.drop svg path {
+        fill: rgba(216, 180, 106, 0.25);
+        stroke: var(--tb-gold, #d8b46a);
+      }
+      .cell.drop {
+        transform: translateY(-4px);
+      }
+      .cell.swap {
+        outline: 2px dashed var(--tb-gold, #d8b46a);
+        outline-offset: 2px;
+        border-radius: 4px;
+      }
+      .ghost[popover] {
+        position: fixed;
+        inset: auto;
+        margin: 0;
+        padding: 0;
+        border: 0;
+        background: none;
+        overflow: visible;
+        pointer-events: none;
+        transform: translate(-50%, -85%) rotate(-8deg);
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        gap: 4px;
+        color: #fff;
+      }
+      .ghost svg {
+        width: 30px;
+        height: 80px;
+        filter: drop-shadow(0 12px 10px rgba(0, 0, 0, 0.6));
+      }
+      .ghost span {
+        font-size: 0.75em;
+        background: rgba(0, 0, 0, 0.7);
+        padding: 2px 8px;
+        border-radius: 999px;
+        white-space: nowrap;
+        transform: rotate(8deg);
       }
       .cell.moving {
         outline: 2px solid #2196f3;
